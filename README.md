@@ -50,8 +50,8 @@ inverted-pendulum/
 ├── src/
 │   ├── models.py       # Cart and pendulum dynamics models
 │   ├── controllers.py  # PID controller implementation
+│   ├── animation.py    # Real-time animated visualization
 │   └── main.py         # CLI entry point for running simulations
-├── modeling_working.ipynb  # Development notebook with derivations
 └── README.md
 ```
 
@@ -91,6 +91,7 @@ python src/main.py
 | `--Kd` | 0.05 | Derivative gain |
 | `--Tf` | 0.01 | Derivative filter time constant (s) |
 | `--dt_ctrl` | 0.002 | Controller loop period (s) |
+| `--anim_speed` | 1.0 | Animation playback speed multiplier |
 
 Example with custom parameters:
 
@@ -100,7 +101,7 @@ python src/main.py --theta_init 2.8 --Kp 0.01 --t_max 15
 
 ## Roadmap for Future Work
 
-- [ ] Animation of the inverted pendulum
+- [x] Animation of the inverted pendulum
 - [ ] Swing-up control scheme
 - [ ] Linear Quadratic Regulator (LQR)
 - [ ] Model Predictive Control (MPC)

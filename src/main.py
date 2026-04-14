@@ -7,7 +7,6 @@ and PID controller.
 
 import argparse
 
-import matplotlib.pyplot as plt
 import numpy as np
 
 
@@ -48,6 +47,10 @@ def main() -> None:
     parser.add_argument('--theta_d_init', type=float, default=0.0,
                         help='Initial angular velocity in rad/s (default: 0.0)')
     
+    # Animation parameters
+    parser.add_argument('--anim_speed', type=float, default=1.0,
+                        help='Animation playback speed multiplier (default: 1.0)')
+
     # PID controller parameters
     parser.add_argument('--Kp', type=float, default=0.005,
                         help='Controller proportional gain (default: 0.005)')
@@ -90,20 +93,16 @@ def main() -> None:
         ctrl_sig.append(pid.sig_out[-1])
         plant.forward(ctrl_sig[-1])
 
-    fig, ax = plt.subplots(1,2,figsize=(12,6))
-    ax[0].plot(plant.pend.t, ctrl_err, label='error')
-    ax[0].plot(plant.pend.t, plant.pend.theta, label='angle')
-    ax[0].grid(True)
-    ax[0].set_xlabel('time (s)')
-    ax[0].set_ylabel('rad')
-    ax[0].set_title('Pendulum angle (rad)')
-    ax[0].legend()
-    ax[1].plot(plant.cart.t, plant.cart.pos)
-    ax[1].grid(True)
-    ax[1].set_xlabel('time (s)')
-    ax[1].set_ylabel('pos (m)')
-    ax[1].set_title('Cart position (m)')
-    plt.show()
+    from animation import animate
+    animate(
+        cart_pos=plant.cart.pos,
+        pend_theta=plant.pend.theta,
+        ctrl_sig=ctrl_sig,
+        time=plant.pend.t,
+        pend_len=args.pend_len,
+        dt=args.dt,
+        anim_speed=args.anim_speed,
+    )
 
 if __name__ == '__main__':
     main()
