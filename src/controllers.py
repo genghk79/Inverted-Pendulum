@@ -2,8 +2,10 @@
 
 This module contains controller implementations for stabilizing
 the inverted pendulum, including a discrete PID controller with
-derivative filtering.
+derivative filtering and an energy-based swing-up controller.
 """
+
+import numpy as np
 
 
 class PIDctrl:
@@ -74,4 +76,65 @@ class PIDctrl:
         )
         self.sig_in.append(x)
         self.sig_out.append(y)
-        self.t.append(self.t[-1] + self.dt) 
+        self.t.append(self.t[-1] + self.dt)
+
+    def reset(self, t_current: float) -> None:
+        """Reset controller state for a clean hand-off from swing-up.
+
+        Args:
+            t_current: Current simulation time in seconds.
+        """
+        self.t = [t_current]
+        self.sig_in = [0, 0, 0]
+        self.sig_out = [0, 0, 0]
+
+
+class EnergySwingUp:
+    """Energy-based swing-up controller for the inverted pendulum.
+
+    Pumps mechanical energy into the pendulum by choosing the cart voltage
+    sign based on the sign of theta_dot * cos(theta). Drives total pendulum
+    energy from -2mgl (hanging) toward 0 (upright).
+
+    The energy is defined with zero at the upright position (theta=pi):
+        E = 0.5 * m * l^2 * theta_d^2 - m * g * l * (cos(theta) + 1)
+
+    Control law (voltage output):
+        u = clip(k * E * sign(theta_d * cos(theta)), -v_max, +v_max)
+    """
+
+    def __init__(
+        self,
+        pend_len: float,
+        pend_mass: float,
+        k_energy: float,
+        v_max: float,
+    ) -> None:
+        """Initialize the swing-up controller.
+
+        Args:
+            pend_len: Pendulum length in meters.
+            pend_mass: Pendulum mass in kg.
+            k_energy: Energy controller gain in V/J.
+            v_max: Voltage saturation limit in V.
+        """
+        self.l = pend_len
+        self.m = pend_mass
+        self.g = 9.81
+        self.k = k_energy
+        self.v_max = v_max
+
+    def forward(self, theta: float, theta_d: float) -> float:
+        """Compute the swing-up control voltage.
+
+        Args:
+            theta: Current pendulum angle in radians (0=hanging, pi=upright).
+            theta_d: Current angular velocity in rad/s.
+
+        Returns:
+            Control voltage to apply to the cart.
+        """
+        E = 0.5 * self.m * self.l ** 2 * theta_d ** 2 - self.m * self.g * self.l * (np.cos(theta) + 1)
+        direction = theta_d * np.cos(theta)
+        u = self.k * E * (np.sign(direction) if direction != 0 else 1.0)
+        return float(np.clip(u, -self.v_max, self.v_max))

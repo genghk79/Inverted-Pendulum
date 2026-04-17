@@ -19,6 +19,7 @@ def animate(
     pend_len: float,
     dt: float,
     anim_speed: float = 1.0,
+    ctrl_mode: list[str] | None = None,
 ) -> None:
     """Display a real-time animation of the cart-pendulum system.
 
@@ -34,6 +35,8 @@ def animate(
         pend_len: Pendulum length in meters.
         dt: Simulation time step in seconds.
         anim_speed: Playback speed multiplier (default 1.0 = real-time).
+        ctrl_mode: Controller mode per timestep ('swing_up' or 'stabilise').
+            When provided, a colour-coded label is shown on the animation panel.
     """
     fps = 30
     interval_ms = 1000 / fps
@@ -44,6 +47,7 @@ def animate(
     pend_theta = np.asarray(pend_theta)
     ctrl_sig = np.asarray(ctrl_sig)
     time = np.asarray(time)
+    ctrl_mode = np.asarray(ctrl_mode) if ctrl_mode is not None else None
 
     # Viewport bounds for animation panel
     cart_min, cart_max = cart_pos.min(), cart_pos.max()
@@ -79,6 +83,12 @@ def animate(
 
     # Rail line
     ax_anim.axhline(y=0, color='gray', linewidth=1, linestyle='--')
+
+    # Controller mode label (top-left, axes-relative)
+    mode_label = ax_anim.text(
+        0.02, 0.95, '', transform=ax_anim.transAxes,
+        fontsize=11, fontweight='bold', va='top', visible=False,
+    )
 
     # Cart rectangle (positioned by bottom-left corner)
     cart_patch = patches.FancyBboxPatch(
@@ -134,7 +144,17 @@ def animate(
         vline_pos.set_xdata([t, t])
         vline_ctrl.set_xdata([t, t])
 
-        return cart_patch, pend_line, bob, vline_angle, vline_pos, vline_ctrl
+        # Update mode label
+        if ctrl_mode is not None:
+            if ctrl_mode[i] == 'swing_up':
+                mode_label.set_text('Swing-Up')
+                mode_label.set_color('darkorange')
+            else:
+                mode_label.set_text('PID')
+                mode_label.set_color('forestgreen')
+            mode_label.set_visible(True)
+
+        return cart_patch, pend_line, bob, vline_angle, vline_pos, vline_ctrl, mode_label
 
     anim = FuncAnimation(
         fig, update, frames=len(frame_indices),

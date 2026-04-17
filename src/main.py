@@ -51,6 +51,16 @@ def main() -> None:
     parser.add_argument('--anim_speed', type=float, default=1.0,
                         help='Animation playback speed multiplier (default: 1.0)')
 
+    # Swing-up controller parameters
+    parser.add_argument('--k_swingup', type=float, default=10.0,
+                        help='Swing-up energy controller gain in V/J (default: 10.0)')
+    parser.add_argument('--v_max_swingup', type=float, default=5.0,
+                        help='Swing-up voltage saturation limit in V (default: 5.0)')
+    parser.add_argument('--theta_thresh', type=float, default=0.2,
+                        help='Capture region angle threshold in radians (default: 0.2)')
+    parser.add_argument('--theta_d_thresh', type=float, default=1.5,
+                        help='Capture region angular velocity threshold in rad/s (default: 1.5)')
+
     # PID controller parameters
     parser.add_argument('--Kp', type=float, default=0.005,
                         help='Controller proportional gain (default: 0.005)')
@@ -64,8 +74,10 @@ def main() -> None:
                         help='Controller loop period in seconds (default: 0.002)')
     
     args = parser.parse_args()
-    
-    # Use the arguments
+
+    def _near_upright(theta: float, theta_d: float) -> bool:
+        return abs(np.pi - (theta % (2 * np.pi))) < args.theta_thresh and abs(theta_d) < args.theta_d_thresh
+
     from models import Plant
     plant = Plant(
         gain=args.gain,
@@ -78,26 +90,48 @@ def main() -> None:
         theta_init=args.theta_init,
         theta_d_init=args.theta_d_init
     )
-    
-    from controllers import PIDctrl
-    pid = PIDctrl(Kp=args.Kp, Ki=args.Ki, Kd=args.Kd, 
-                  Tf=args.Tf, dt=args.dt_ctrl)
-    
-    ctrl_err = [np.pi - args.theta_init]
-    ctrl_sig = [0]
 
-    for _ in range(1, int(args.t_max/args.dt)):
-        ctrl_err.append((np.pi - (plant.pend.theta[-1] % (2*np.pi))) + plant.cart.vel[-1] * 0.05)
-        if plant.cart.t[-1]>=(pid.t[-1]+args.dt_ctrl-args.dt):
-            pid.forward(ctrl_err[-1])
-        ctrl_sig.append(pid.sig_out[-1])
-        plant.forward(ctrl_sig[-1])
+    from controllers import PIDctrl, EnergySwingUp
+    pid = PIDctrl(Kp=args.Kp, Ki=args.Ki, Kd=args.Kd,
+                  Tf=args.Tf, dt=args.dt_ctrl)
+    swing_up = EnergySwingUp(
+        pend_len=args.pend_len,
+        pend_mass=args.pend_mass,
+        k_energy=args.k_swingup,
+        v_max=args.v_max_swingup,
+    )
+
+    mode = 'stabilise' if _near_upright(args.theta_init, args.theta_d_init) else 'swing_up'
+
+    ctrl_sig = [0.0]
+    ctrl_mode = [mode]
+
+    for _ in range(1, int(args.t_max / args.dt)):
+        theta = plant.pend.theta[-1]
+        theta_d = plant.pend.theta_d[-1]
+
+        if mode == 'swing_up' and _near_upright(theta, theta_d):
+            mode = 'stabilise'
+            pid.reset(plant.cart.t[-1])
+
+        if mode == 'swing_up':
+            sig = swing_up.forward(theta, theta_d)
+        else:
+            err = (np.pi - (theta % (2 * np.pi))) + plant.cart.vel[-1] * 0.05
+            if plant.cart.t[-1] >= (pid.t[-1] + args.dt_ctrl - args.dt):
+                pid.forward(err)
+            sig = pid.sig_out[-1]
+
+        ctrl_mode.append(mode)
+        ctrl_sig.append(sig)
+        plant.forward(sig)
 
     from animation import animate
     animate(
         cart_pos=plant.cart.pos,
         pend_theta=plant.pend.theta,
         ctrl_sig=ctrl_sig,
+        ctrl_mode=ctrl_mode,
         time=plant.pend.t,
         pend_len=args.pend_len,
         dt=args.dt,
