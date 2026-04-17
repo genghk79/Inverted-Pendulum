@@ -1,6 +1,6 @@
 # Inverted Pendulum Simulation
 
-A Python simulation of an inverted pendulum on a cart, controlled by a PID controller. The project models the physical dynamics of the system and demonstrates closed-loop control to balance the pendulum in the upright position.
+A Python simulation of an inverted pendulum on a cart. The simulation supports the full control problem: energy-based swing-up from any initial angle, automatic transition to PID stabilisation near the upright position, and real-time animation with a controller mode indicator.
 
 ## Overview
 
@@ -8,7 +8,9 @@ This project simulates a classic control systems problem: balancing an inverted 
 
 - **Cart dynamics**: First-order motor model relating control voltage to cart velocity
 - **Pendulum dynamics**: Nonlinear pendulum physics with viscous and Coulomb friction
-- **PID controller**: Discrete controller with derivative filtering for stabilization
+- **Swing-up controller**: Energy-based controller that drives the pendulum from any initial angle to the upright capture region
+- **PID controller**: Discrete controller with derivative filtering for stabilisation near the upright position
+- **Automatic mode switching**: Simulation detects the initial condition and selects swing-up or stabilise mode automatically, switching once the pendulum enters the capture region
 
 ## Physics Model
 
@@ -35,6 +37,16 @@ where:
 
 The equation is integrated using the 4th-order Runge-Kutta method.
 
+### Swing-Up Controller
+
+An energy-based controller (Åström & Furuta 2000) that pumps mechanical energy into the pendulum by driving the cart in the direction that increases the pendulum's total energy:
+
+$$E = \frac{1}{2}ml^2\dot{\theta}^2 - mgl(\cos\theta + 1)$$
+
+$$u = \text{sat}\bigl(k \cdot E \cdot \text{sign}(\dot{\theta}\cos\theta),\ \pm V_{\max}\bigr)$$
+
+where $E = 0$ at the upright equilibrium. The controller drives $E \to 0$ from any starting angle, then hands off to the PID when both $|\pi - \theta|$ and $|\dot{\theta}|$ fall within configurable thresholds.
+
 ### PID Controller
 
 A discrete PID controller with derivative filtering:
@@ -49,8 +61,8 @@ The derivative filter time constant $T_f$ reduces noise amplification. The contr
 inverted-pendulum/
 ├── src/
 │   ├── models.py       # Cart and pendulum dynamics models
-│   ├── controllers.py  # PID controller implementation
-│   ├── animation.py    # Real-time animated visualization
+│   ├── controllers.py  # Swing-up and PID controller implementations
+│   ├── animation.py    # Real-time animated visualization with mode indicator
 │   └── main.py         # CLI entry point for running simulations
 └── README.md
 ```
@@ -92,8 +104,20 @@ python src/main.py
 | `--Tf` | 0.01 | Derivative filter time constant (s) |
 | `--dt_ctrl` | 0.002 | Controller loop period (s) |
 | `--anim_speed` | 1.0 | Animation playback speed multiplier |
+| `--k_swingup` | 10.0 | Swing-up energy controller gain (V/J) |
+| `--v_max_swingup` | 5.0 | Swing-up voltage saturation limit (V) |
+| `--theta_thresh` | 0.2 | Capture region angle threshold (rad) |
+| `--theta_d_thresh` | 1.5 | Capture region angular velocity threshold (rad/s) |
 
-Example with custom parameters:
+The simulation automatically selects the initial control mode based on the initial conditions and the capture region thresholds. If the pendulum starts within the capture region it uses PID directly; otherwise it uses swing-up until the capture region is reached.
+
+Example — full swing-up from rest:
+
+```bash
+python src/main.py --theta_init 0.0 --t_max 15
+```
+
+Example — stabilise only (starts near upright):
 
 ```bash
 python src/main.py --theta_init 2.8 --Kp 0.01 --t_max 15
@@ -102,7 +126,7 @@ python src/main.py --theta_init 2.8 --Kp 0.01 --t_max 15
 ## Roadmap for Future Work
 
 - [x] Animation of the inverted pendulum
-- [ ] Swing-up control scheme
+- [x] Swing-up control scheme
 - [ ] Linear Quadratic Regulator (LQR)
 - [ ] Model Predictive Control (MPC)
 - [ ] Sliding mode control
